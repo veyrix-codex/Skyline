@@ -3,3 +3,9 @@
 .DS_Store
 Thumbs.db
 __pycache__/
+
+*.jks
+*.keystore
+*.p12
+*.idsig
+local.properties
