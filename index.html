@@ -73,6 +73,12 @@ dialog:has(#comms){width:min(590px,96vw);padding:16px;background:linear-gradient
 #brief .shortcuts{display:grid;grid-template-columns:1.4fr 1fr;gap:4px}
 #brief .shortcuts button{min-height:42px}
 @media(max-width:500px){#brief .shortcuts button{padding:6px 1px!important;font-size:12px!important}#replies button{padding:9px 5px}#comms #transcript{font-size:14px}}
+.channels,.lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 2px}
+.lanes{grid-template-columns:repeat(3,1fr)}
+.channels button,.lanes button{margin:0;padding:11px 3px;white-space:normal;min-height:48px;font-size:14px}
+.tx,.tuned,#modal button.tuned{background:#103733;color:#8efbdd;border:1px solid #399e89;border-radius:15px}
+.tx{padding:14px;margin-top:12px}.tx p{color:#ebfffc;margin-bottom:0}
+#hang.live{color:#73efcf;background:#113837;font-size:13px;padding:8px}
 </style>
 <div id=boot><b class=gold>✈ SKYLINE</b><h1 id=bootTitle>Запуск симулятора</h1><p id=bootMsg>Для запуска включи JavaScript и открой игру через HTTP-сервер.</p></div><main><header><svg id=mark viewBox="0 0 40 40"><path fill="#ffae62" stroke="none" d="M1 22L39 3 26 36 18 24 31 11 14 22 9 31 8 24Z"/></svg><b>SKYLINE</b><button id=route onclick="routes()"></button><div class=end id=cash></div><button onclick="fleet()" id=hang></button></header>
 <div id=scene><button hidden id=notice onclick="editCourse()"></button><canvas id=view></canvas><div class=top><div class=group id=times></div><button id=weather aria-label="Ветер" onclick="changeWind()"></button><button class=end aria-label="Настройки" onclick="optionsMenu()"><svg viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg></button><button aria-label="Как летать" onclick="help()">?</button><button onclick="run?pauseGame():prepare()" aria-label="Заново">↻</button><button id=pause onclick="pauseGame()" aria-label="Пауза"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div><div class=bottom><span class=tag id=model></span><span class="tag end" id=phase></span></div></div>
@@ -86,7 +92,7 @@ const $=s=>document.getElementById(s),ctx=$('view').getContext('2d'),dlg=$('moda
 const planes=[['Boeing 737-800',0,1,'#ff833c',1],['Airbus A321neo',32000,1.35,'#20bfab',1.1],['Boeing 787-9',77000,1.8,'#569dff',1.18],['Airbus A350-1000',145000,2.25,'#b68bff',1.24],['Airbus A380',260000,3,'#e64963',1.22]]
 let db=[],save={cash:5000,own:[0],id:0,n:0},a=['SVO','UUEE','Moscow','','RU',55.9775,37.3867],b=['AER','URSS','Sochi','','RU',43.4499,39.9566],mode=1,wind=false,run=false,ground,v,h,vs,x,angle,t,gear,flaps,brake,spoiler,impact,paused=false,done=false
 try{Object.assign(save,JSON.parse(localStorage.skyline3||'{}'))}catch{}
-let prefs={radio:true,assist:true,tips:true,guide:true,zoom:1,precision:.25,light:false,cities:true,mode:1,wind:false,duration:60},canSave=true
+let prefs={patrol:true,radio:true,assist:true,tips:true,guide:true,zoom:1,precision:.25,light:false,cities:true,mode:1,wind:false,duration:60},canSave=true
 try{Object.assign(prefs,JSON.parse(localStorage.skyOpts||'{}'));localStorage.skyOpts=JSON.stringify(prefs)}catch{canSave=false}
 mode=prefs.mode;wind=prefs.wind;$('duration').value=prefs.duration
 function remember(){Object.assign(prefs,{mode,wind,duration:+$('duration').value});try{localStorage.skyOpts=JSON.stringify(prefs)}catch{canSave=false}}
@@ -99,12 +105,12 @@ function optionsMenu(){
  '<small>Управление и карта</small>'+
  select('precision','Шаг кнопок − и +',[[.25,'0,25°'],[.5,'0,5°'],[1,'1°']],prefs.precision)+
  select('zoom','Масштаб мини-карты',[[.5,'Обзор ×0,5'],[1,'Обычный ×1'],[2,'Близко ×2']],prefs.zoom)+
- check('radio','Сигналы радиосвязи',prefs.radio)+check('assist','Помощь при посадке',prefs.assist)+check('tips','Подсказки пилоту',prefs.tips)+check('guide','Линия рекомендуемой высоты',prefs.guide)+check('cities','Города на карте',prefs.cities)+check('light','Снизить нагрузку на телефон',prefs.light)+
+ check('patrol','Случайные проверки борта',prefs.patrol)+check('radio','Сигналы радиосвязи',prefs.radio)+check('assist','Помощь при посадке',prefs.assist)+check('tips','Подсказки пилоту',prefs.tips)+check('guide','Линия рекомендуемой высоты',prefs.guide)+check('cities','Города на карте',prefs.cities)+check('light','Снизить нагрузку на телефон',prefs.light)+
  (canSave?'':'<em>Сохранение на устройстве недоступно. Изменения действуют до закрытия игры.</em>')+
  '<button class=primary onclick="applyOptions()">Применить</button><button onclick="help()">Как летать</button>')
 }
 function applyOptions(){
- for(let k of ['tips','guide','cities','light','assist','radio'])prefs[k]=$('opt'+k).checked
+ for(let k of ['tips','guide','cities','light','assist','radio','patrol'])prefs[k]=$('opt'+k).checked
  for(let k of ['zoom','precision'])prefs[k]=+$('opt'+k).value
  remember();armRadio();dlg.close();resize();ui()
 }
@@ -170,7 +176,7 @@ function answerPanel(){
  bar.innerHTML+='<em>Репетиция'+(to?' · '+to[0]:'')+' · маршрут и баланс не изменятся</em><button class=primary onclick="anotherEpisode()">Другой исход</button>'
  }else{
  bar.innerHTML+='<button class=primary onclick="resolveSupport()">'+btn+(to?to[0]:'')+'</button>'
- if(e.id===2||e.id===5)bar.innerHTML+='<button class=refuse onclick="refuseCall()">Отказываюсь менять курс</button>'
+ if(e.id===2||e.id===5)bar.innerHTML+='<button class=refuse onclick="refuseCall()">Уклонение · 3 волны</button>'
  }
  }
  if(e.demo)bar.innerHTML+='<button class=leave onclick="endDemo()">Выйти из тренировки</button>'
@@ -183,18 +189,19 @@ function resolveSupport(){
  let e=encounter
  if(!e||e.demo||e.state!=='answer')return
  if(e.id===2||e.id===5){danger=aid.limit;editCourse();return}
- if(e.id===3||e.id===4){
+ if(e.id===3||e.id===4)divert(e.id===3?a:e.altPort)
+ aid.cleared=true;aid.escort=e.id!==1
+ danger=0;acknowledged=false;escaped++;encounter=null;dlg.close();signal(590);ui()
+}
+function divert(target){
  originalAirport=b;originalVia=via.slice();baseFare=pay()
  let here=point(progress),flown=routeLength*progress,keep=path.slice(0,cur)
- b=e.id===3?a:e.altPort
+ b=target
  let rest=buildRoute(here,[],fromPort(b));rest.points[0].z=terrainAt(progress)
  via=[];routeLength=flown+rest.length;path=keep.concat(rest.points)
  progress=flightOffset=cur/(path.length-1);clockOffset=elapsed
  seconds=elapsed+Math.max(30,Math.round((+$('duration').value)*rest.length/Math.max(1,dist(a,originalAirport))))
  refreshPath()
- }
- aid.cleared=true;aid.escort=e.id!==1
- danger=0;acknowledged=false;escaped++;encounter=null;dlg.close();signal(590);ui()
 }
 function supportAnimation(c,tm,e){
  const enter=clamp((e.wait-.5)/2.3,0,1),blend=enter*(2-enter)
@@ -218,6 +225,133 @@ function journal(){
  (entries.map(row=>'<div class=logbook><div>'+safe(row.from)+' → '+safe(row.to)+'<span>'+(row.earned?'+'+money(+row.earned):'—')+'</span></div><em>'+safe(planes[row.model]?.[0])+' · '+(+row.km)+' км · '+new Date(row.stamp).toLocaleDateString('ru')+'</em><em>'+safe(row.result)+(row.impact?' · '+safe(row.impact)+' м/с':'')+'</em>'+(row.event>=0?'<em class=gold>Сокол · '+episodes[row.event][0]+'</em>':'')+'</div>').join('')||'<p>Здесь появится твой первый рейс. Тренировки в журнал не попадают.</p>')+'</div><button class=primary onclick="brief()">К подготовке рейса</button>')
 }
 
+let patrolAt=2, inspected=false, dodged=false, roughTime=0
+function sector(p){
+ if(p.sector===undefined)p.sector=regions.find(r=>r[0]===2&&inside(p.lon,p.lat,r))?.[1]||''
+ return p.sector
+}
+function atcQuestions(){
+ let p=point(progress),d=director(),remaining=Math.round((1-progress)*routeLength)
+ let max=p.z
+ for(let i=cur;i<=Math.min(path.length-1,cur+Math.ceil((path.length-1)*.14));i++)max=Math.max(max,path[i].z)
+ const phase=['разбег','полёт','заход','пробег'][stage]
+ return [
+ ['Где мы сейчас?',place(p)+' · '+phase+'. '+p.lat.toFixed(2)+'°, '+p.lon.toFixed(2)+'°. Под бортом '+Math.round(h)+' м.'],
+ ['Какую высоту держать?',stage===0?'После разгона до 135 kt задай +8°. Высота маршрута '+Math.round(cruise)+' м.':stage===1?'Сейчас '+Math.round(alt)+' м. Ближайшая цель '+Math.round(d.goal)+' м, задай '+d.need+'°.':ground?'Борт на земле. Тормози до остановки.':'До полосы по высоте '+Math.round(h)+' м, ориентир по тангажу '+landingPitch()+'°.'],
+ ['Что впереди?',stage<2?'Максимум на ближайшем участке '+max+' м. '+(alt<=max?'Нужен набор высоты.':'Запас сейчас '+Math.round(alt-max)+' м.'):'Аэропорт '+b[0]+', высота '+bElev()+' м. Полосы осталось '+Math.max(0,Math.round(strip()-x))+' м.'],
+ ['Какая погода?',skies[mode]+', '+conditions[weather].toLowerCase()+'. '+['Условия спокойные.','Есть порывы, следи за вертикальной скоростью.','Полоса мокрая, тормозной путь длиннее.','Сцепление снижено. Не затягивай с торможением.'][weather]],
+ ['Сколько до цели?',stage<2?'До '+b[0]+' ещё '+remaining+' км. До начала захода '+clock(Math.ceil(seconds-elapsed))+' игрового времени.':b[0]+' · '+(ground?'Касание выполнено на '+Math.round(landSpeed)+' kt.':'Идёт заход, вертикальная скорость '+vs.toFixed(1)+' м/с.')],
+ ['Борт готов к посадке?',ground?'Уже на полосе. '+(brake?'Тормоза включены.':'Включи тормоза.'):planes[save.id][0]+' · '+Math.round(v)+' kt. '+([!gear&&'Выпусти шасси.',flaps!==30&&'Поставь закрылки 30°.',spoiler&&'Убери спойлеры.',(v<110||v>175)&&'Приведи скорость к 145 kt.'].filter(Boolean).join(' ')||'Конфигурация в норме.')]]
+}
+function towerButton(){tower()}
+function tower(i=-1){
+ if(!run||encounter||!ready)return
+ let q=atcQuestions()
+ show('<div id=tower><div class=row><h2>Диспетчер</h2><small class=end>SKY · '+b[0]+'</small></div><div class=tx aria-live=polite><small>● '+(sector(point(progress))||'Океанический сектор')+'</small><p>'+(i<0?'Скайлайн, слышу вас. Выбери вопрос. На время связи полёт приостановлен.':q[i][1])+'</p></div><div class=channels>'+q.map(([title],j)=>'<button class="'+(i===j?'tuned':'')+'" onclick="tower('+j+')">'+title+'</button>').join('')+'</div><button class=primary onclick="dlg.close()">Конец связи</button></div>')
+ signal(i<0?510:730)
+}
+function patrol(){
+ if(!prefs.patrol||progress<patrolAt||progress>.78||aid.escort||danger||originalAirport||encounter||ground)return
+ patrolAt=progress+.025
+ const p=point(progress),country=sector(p)
+ if(!country||!p.z||p.red)return
+ let best=Infinity,port=null,loc=[,,,,,p.lat,p.lon]
+ for(let i=0;i<db.length;i++){
+  const s=db[i]
+  if(s[1]===a[1]||s[1]===b[1]||s[0].length!==3)continue
+  let km=dist(loc,s)
+  if(km<50||km>=best||km>580)continue
+  if(sector(fromPort(s))===country){best=km;port=s}
+  if(i>=1168&&port)break
+ }
+ if(!port)return
+ patrolAt=2
+ encounter={country,port,km:best,time:0,loss:0,state:'closing'}
+ signal(470);radioPanel()
+}
+function answerPatrol(land){
+ let e=encounter
+ if(!e?.country||e.state!=='call')return
+ if(land){inspected=true;divert(e.port);aid.escort=true;aid.cleared=true}
+ encounter=null;dlg.close();signal(590);ui()
+}
+function practiceDodge(){
+ if(!ready)return
+ beginIntercept(true)
+ encounter.time=5;challenge()
+}
+function challenge(){
+ let e=encounter
+ Object.assign(e,{state:'dodge',requested:false,round:0,lane:1,y:1,clock:0,open:Math.random()<.5?0:2})
+ updateRadio();signal(290)
+}
+function nextWave(e,dt){
+ e.clock+=Math.min(.08,dt)
+ e.y+=(e.lane-e.y)*(1-Math.exp(-11*dt))
+ if(e.clock<2.6)return
+ if(e.lane!==e.open){e.state='refusal';e.loss=0;updateRadio();return}
+ if(++e.round===3){e.state='safe';signal(860);updateRadio();return}
+ e.clock=0;e.open=(e.open+1+Math.floor(Math.random()*2))%3;signal(590);updateRadio()
+}
+function evadeWin(){
+ if(encounter?.state!=='safe')return
+ if(encounter.demo)return endDemo()
+ dodged=true;escaped++;aid.cleared=true;encounter=null;danger=0;dlg.close();ui()
+}
+function drawDodge(c,e){
+ c.fillStyle='#0c192c';c.fillRect(0,0,600,324)
+ for(let i=0;i<3;i++){
+  let y=54+i*108,safe=e.open===i
+  c.fillStyle=safe?'#144d4a':'#392339';c.fillRect(0,y-51,600,102)
+  for(let j=0;j<12;j++){c.fillStyle='#ffffff28';c.fillRect((j*55+660-e.clock*220)%660,y+28,28,2)}
+  if(safe){c.fillStyle='#72f8d7';c.font='bold 21px sans-serif';c.fillText('СВОБОДНО',420,y+7);continue}
+  let x=612-452*e.clock/2.6
+  c.fillStyle='#ff855a';c.fillRect(x+34,y-4,86,8)
+  c.beginPath();c.moveTo(x,y);c.lineTo(x+38,y-10);c.lineTo(x+38,y+10);c.closePath();c.fillStyle='#fff0ce';c.fill()
+ }
+ jet(c,153,54+e.y*108,.65,clamp((e.y-e.lane)*12,-10,10),save.id,false)
+ c.fillStyle='#ffc164';c.fillRect(0,319,600*(1-e.clock/2.6),5)
+}
+function extraRadio(e){
+ let bar=$('replies'),head=$('radioState'),txt=$('transcript')
+ if(e.country){
+ head.textContent='Патруль · '+e.country
+ txt.textContent=e.state==='call'?'«Скайлайн, просим сесть для проверки борта в '+e.port[0]+' ('+e.port[2]+'), '+e.km+' км. Подтвердите или запросите проверку по радио».':'Два местных истребителя выходят на связь…'
+ bar.innerHTML=e.state==='call'?'<p>Посадка завершит рейс с выплатой 110% исходного тарифа плюс бонусы.</p><button class=primary onclick="answerPatrol(true)">Сесть в '+e.port[0]+'</button><button onclick="answerPatrol(false)">Передать данные и лететь дальше</button>':'<em>Полёт приостановлен</em>'
+ return true
+ }
+ if(e.state==='dodge'){
+ head.textContent='Ракеты · волна '+(e.round+1)+' / 3'
+ txt.textContent='Выбери зелёную дорожку до прилёта ракет. У тебя 2,6 секунды на волну.'
+ bar.innerHTML='<div class=lanes>'+['▲ Верх','● Центр','▼ Низ'].map((l,i)=>'<button class="'+(i===e.open?'tuned':'')+'" onclick="encounter.lane='+i+';markLane()">'+l+'</button>').join('')+'</div>'+(e.demo?'<button onclick="endDemo()">Выйти из тренировки</button>':'')
+ markLane();return true
+ }
+ if(e.state==='safe'){
+ head.textContent='Три волны пройдены'
+ txt.textContent='Самолёт цел. Перехватчики покинули сектор.'
+ bar.innerHTML='<button class=primary onclick="evadeWin()">'+(e.demo?'Закончить тренировку':'Продолжить рейс')+'</button>';return true
+ }
+ return false
+}
+function markLane(){document.querySelectorAll('.lanes button').forEach((el,i)=>el.style.outline=encounter.lane===i?'2px solid white':'')}
+const field=document.createElement('canvas')
+let camera
+function restartView(){
+ const kind=ready&&path.length?horizonKind(path[0]):'plain'
+ camera={drawTime:0,filter:1,depth:0,scroll:0,runway:0,lift:0,airport:1,sea:+(kind==="water"),mountain:+(kind==="ridge"),profile:[],z:path[0]?.z||0}
+}
+function moveView(dt){
+ const m=camera,k=horizonKind(point(progress)),ease=(a,b,tau)=>a+(b-a)*(1-Math.exp(-dt/tau))
+ m.filter=1-Math.exp(-Math.min(.12,t-m.drawTime)/.48);m.depth=ease(m.depth,Math.min(.33,Math.max(0,h)*.00073),.52);m.scroll+=dt*clamp(v*.072,0,20)
+ m.runway+=dt*v*.34
+ m.lift=ease(m.lift,clamp(h/180,0,1),stage===1?.96:.2)
+ m.sea=ease(m.sea,+(k==='water'),.75)
+ m.mountain=ease(m.mountain,+(k==='ridge'),1.05)
+ m.z=ease(m.z,point(progress).z,1.3)
+ const arrival=clamp((450-h)/320,0,1)
+ m.airport=stage===0||ground?1:stage===1?Math.max(0,1-elapsed/3.6)**2:ease(m.airport,arrival*arrival*(3-2*arrival),.6)
+ if(stage===1&&Math.abs(pitchRate)>2.35)roughTime+=dt
+}
 function prepare(){
  if(originalAirport){b=originalAirport;via=originalVia;originalAirport=null;path=course();refreshPath();flightOffset=0}
  encounter=null;
@@ -235,6 +369,7 @@ function brief(){
  '<small>Погода</small>'+grid('wx',conditions,[icons[0],'M2 8h12a3 3 0 1 0-3-3M2 12h17a2 2 0 1 0-2-2M4 16h10a3 3 0 1 1-3 3',rainIcon,snowIcon])+
  '<small>Время суток</small>'+grid('daylight',skies,icons)+
  '<div class=shortcuts><button id=rehearse onclick="beginIntercept(true)">Тренировка · Перехват</button><button id=book onclick="journal()">Журнал рейсов</button></div>'+
+ '<button id=dodgeBtn onclick="practiceDodge()" style="color:#ffbc77">Тренировка · Уклонение от ракет</button>'+
  '<p id=forecast></p><button id=launch disabled class=primary onclick="depart()">Начать рейс</button></div>')
  jet($('mini').getContext('2d'),155,68,.65,2,save.id,false);updateBrief()
 }
@@ -244,7 +379,7 @@ function updateBrief(){
  for(let el of dlg.querySelectorAll('[data-group]'))el.setAttribute('aria-pressed',String(choice[el.dataset.group]===+el.dataset.value))
  let wx=choice.wx??0;weather=wx;wind=wx!==0;mode=choice.daylight??prefs.mode
  let n=Object.keys(choice).length
- $('rehearse').disabled=!ready;$('chartBtn').disabled=!ready
+ $('dodgeBtn').disabled=$('rehearse').disabled=!ready;$('chartBtn').disabled=!ready
  $('chartBtn').textContent=!ready?'Загрузка карты…':(path.some(o=>o.red)?'⚠ Зона ПВО · ':'')+'Маршрут на карте · '+Math.round(routeLength)+' км'
  $('chartBtn').style.color=ready&&path.some(o=>o.red)?'#ffb294':'#9ad9fc'
  $('forecast').textContent=err||(!ready?'Загружаю карту…':n<3?'Выбери все три параметра · '+n+'/3':money(pay())+' за рейс'+(wx?' · за погоду +'+Math.round((bonus[wx]-1)*100)+'%':'')+' · до +30% за посадку')
@@ -491,7 +626,7 @@ function interceptScene(c,tm,loss){
  }
 }
 function radioPanel(){
- show('<div id="comms"><div class=row><small>'+(encounter.demo?'ТРЕНИРОВКА':'ПЕРЕХВАТ')+' · '+a[0]+' → '+b[0]+'</small><button id=speaker class=end onclick="toggleRadio()"></button></div><canvas id=formation width=1200 height=648></canvas><div id=radioState></div><div id=transcript aria-live=polite></div><div id=replies></div></div>')
+ show('<div id="comms"><div class=row><small>'+(encounter.demo?'ТРЕНИРОВКА':encounter.country?'ПРОВЕРКА':'ПЕРЕХВАТ')+' · '+a[0]+' → '+b[0]+'</small><button id=speaker class=end onclick="toggleRadio()"></button></div><canvas id=formation width=1200 height=648></canvas><div id=radioState></div><div id=transcript aria-live=polite></div><div id=replies></div></div>')
  $('formation').getContext('2d').setTransform(2,0,0,2,0,0)
  $('speaker').textContent=prefs.radio?'Звук вкл.':'Звук выкл.'
  dlg.scrollTop=0;updateRadio()
@@ -504,11 +639,12 @@ function beginIntercept(demo=false){
  signal(460);radioPanel()
 }
 function updateRadio(){
+ if(extraRadio(encounter))return
  const s=encounter.state
  if(['pick','waiting','answer'].includes(s)){answerPanel();return}
  $('radioState').textContent={closing:'Два борта приближаются',joined:'Истребители поравнялись',call:'Входящий вызов · Ведущий 01',refusal:'Связь прервана',ended:'Тренировка окончена'}[s]
- $('transcript').textContent={closing:'Перехватчики заходят сзади. Ожидай вызова.',joined:'Пара заняла позиции рядом с самолётом.',call:'«Борт Skyline, вы в закрытой зоне. Немедленно измените курс, иначе мы вас собьём. Подтвердите приём».',refusal:'«Вы отказались изменить курс. Открываем огонь».',ended:'Самолёт сбит. В тренировке баланс и статистика не меняются.'}[s]
- $('replies').innerHTML=s==='call'?'<button class=primary onclick="acceptCall()">Меняю курс · открыть карту</button><button class=support onclick="requestSupport()">Запросить помощь российских истребителей</button><button class=refuse onclick="refuseCall()">Отказываюсь · остаться на курсе</button>':s==='ended'?'<button class=primary onclick="endDemo()">К подготовке рейса</button>':'<em>Полёт и таймер приостановлены</em>'
+ $('transcript').textContent={closing:'Перехватчики заходят сзади. Ожидай вызова.',joined:'Пара заняла позиции рядом с самолётом.',call:'«Борт Skyline, вы в закрытой зоне. Немедленно измените курс, иначе мы вас собьём. Подтвердите приём».',refusal:'Попадание. Связь с бортом потеряна.',ended:'Самолёт сбит. В тренировке баланс и статистика не меняются.'}[s]
+ $('replies').innerHTML=s==='call'?'<button class=primary onclick="acceptCall()">Меняю курс · открыть карту</button><button class=support onclick="requestSupport()">Запросить помощь российских истребителей</button><button class=refuse onclick="refuseCall()">Остаться на курсе · уклонение</button>':s==='ended'?'<button class=primary onclick="endDemo()">К подготовке рейса</button>':'<em>Полёт и таймер приостановлены</em>'
  if(encounter.demo&&s!=='ended')$('replies').innerHTML+='<button class=leave onclick="endDemo()">Выйти из тренировки</button>'
 }
 function endDemo(){if(!encounter?.demo)return;encounter=null;brief()}
@@ -519,12 +655,16 @@ function acceptCall(){
 }
 function refuseCall(){
  if(encounter?.state!=='call'&&!(encounter?.state==='answer'&&[2,5].includes(encounter.id)))return
- encounter.state='refusal';signal(290);updateRadio()
+ challenge()
 }
 function animateRadio(dt){
  if(!encounter||editing||!$('formation')||document.hidden)return
  let e=encounter
  if(e.state!=='ended')e.time+=dt
+ if(e.state==='dodge'){
+ nextWave(e,dt)
+ if(e.state==='dodge'){drawDodge($('formation').getContext('2d'),e);return}
+ }
  if(e.state==='closing'&&e.time>=4){e.state='joined';updateRadio()}
  else if(e.state==='joined'&&e.time>=4.9){e.state='call';signal();updateRadio()}
  if(e.requested&&e.state!=='refusal'){
@@ -534,14 +674,14 @@ function animateRadio(dt){
  if(e.state==='refusal'){
  e.loss+=dt
  if(e.loss>2.05){
- if(!e.demo){encounter=null;danger=0;finish('Истребители сбили самолёт после отказа изменить курс.');return}
+ if(!e.demo){encounter=null;danger=0;finish('Попадание ракеты. Пройди три волны на зелёной дорожке.');return}
  e.state='ended';updateRadio()
  }}
  interceptScene($('formation').getContext('2d'),e.time,e.loss)
 }
 function debrief(){
  const tip=impact>4?'На следующем заходе начни выравнивание чуть раньше.':strip()-x<350?'Осталось мало полосы. Попробуй коснуться раньше.':impact>2.5?'Перед касанием плавнее подними нос до +2,5°.':'Мягкое касание. Попробуй повторить результат на другом маршруте.'
- return '<div class=logbook>'+(aid.id>=0?'<em class=gold>Сокол · '+episodes[aid.id][0]+'</em>':'')+'<div>Скорость касания <span>'+Math.round(landSpeed)+' kt</span></div><div>Макс. высота <span>'+Math.round(topAlt)+' м</span></div><div>Перехватов пройдено <span>'+escaped+'</span></div><em>'+tip+'</em></div>'
+ return '<div class=logbook>'+(inspected?'<em class=gold>Проверка борта · тариф 110%</em>':'')+(dodged?'<em>Уклонение · 3 из 3</em>':'')+'<div>Плавный полёт <span>+'+money(smoothBonus())+'</span></div>'+(aid.id>=0?'<em class=gold>Сокол · '+episodes[aid.id][0]+'</em>':'')+'<div>Скорость касания <span>'+Math.round(landSpeed)+' kt</span></div><div>Макс. высота <span>'+Math.round(topAlt)+' м</span></div><div>Перехватов пройдено <span>'+escaped+'</span></div><em>'+tip+'</em></div>'
 }
 
 function airspace(dt,prior){
@@ -556,7 +696,7 @@ function airspace(dt,prior){
  if(!entered&&acknowledged){danger=0;acknowledged=false;escaped++;escortTime=2.8;signal(590);return false}
  danger-=dt
  if(danger<=0||elapsed>=seconds){
- danger=0;finish('Истребители сбили самолёт. За '+(aid.limit||10)+' игровых секунд борт не покинул зону.');return true
+ danger=0;beginIntercept();encounter.time=5;challenge();return true
  }
  return false
 }
@@ -669,19 +809,30 @@ function flatHorizon(c,w,h,kind,time,level){
 function landscape(c,X,Y,K,P){
  const span=stage===2?0:Math.min(.38,Math.max(.018,85/Math.max(1,routeLength)))
  const base=Y+41*K*(save.id===4?1.32:1),vscale=Math.min(H*.00073,(H*.845-base)/Math.max(h,1))
- const groundY=u=>Math.max(H*.22,base+(alt-terrainAt(progress+(u-X)/W*span))*vscale)
+ const count=64,profile=camera.profile
+ for(let i=0;i<=count;i++){
+ let dst=clamp((terrainAt(progress+(i/count-X/W)*span)-terrainAt(progress))*vscale,-H*.10,H*.35)
+ profile[i]=(profile[i]??dst)+(dst-(profile[i]??dst))*camera.filter
+ }
+ camera.drawTime=t
+ const groundY=u=>{
+ let f=clamp(u/W*count,0,count-.0001),i=Math.floor(f)
+ return Math.max(H*.22,base+Math.min(H*camera.depth,Math.max(0,H*.845-base))-profile[i]-(profile[i+1]-profile[i])*(f-i))
+ }
  const rnd=i=>.5+.5*Math.sin(i*97.21+Math.sin(i*11.41)*27)
  const grad=(low,high,y0,y1)=>{let g=c.createLinearGradient(0,y0,0,y1);g.addColorStop(0,low);g.addColorStop(1,high);return g}
- const kind=horizonKind(point(progress)),water=kind==='water',white=weather===3||alt-h>2600
+ const white=weather===3||alt-h>2600
  const snow=mode===2?'#9caecb':mode===1?'#ffe6d9':'#f2fcff'
- const speed=progress*routeLength*5+t*4
+ const speed=camera.scroll
  const steps=prefs.light?18:11
- if(kind!=='ridge')flatHorizon(c,W,H,kind,t,.676)
- else
+ flatHorizon(c,W,H,'plain',t,.676)
+ if(camera.sea>.001){c.save();c.globalAlpha=camera.sea;flatHorizon(c,W,H,'water',t,.676);c.restore()}
+ c.save();c.globalAlpha=camera.mountain
+ if(camera.mountain>.001)
  for(let l=0;l<3;l++){
  let shift=speed*(.15+l*.12),pts=[],floor=H*(.7+.065*l)
  for(let i=-1;i<=W/steps+2;i++){
- let u=i*steps-shift%steps,j=i+Math.floor(shift/steps),z=terrainAt(progress+(u-X)/W*span*(2.8-.5*l))
+ let u=i*steps-shift%steps,j=i+Math.floor(shift/steps),z=camera.z
  let elevation=H*(.045+.15*clamp(z/2200,0,1)+.022*(1-l*.3))
  let y=floor-elevation*(1+.48*Math.sin(j*.33+l*4)+.2*Math.sin(j*1.03)+.23*rnd(j))-.09*H*clamp(z/3600,0,1)
  pts.push([u,y,z])}
@@ -692,14 +843,17 @@ function landscape(c,X,Y,K,P){
  if((z>1400||weather===3)&&Math.min(r,y)<floor-H*.13){
  c.beginPath();c.moveTo(q,r);c.lineTo(u,y);c.lineTo(u-3,y+5);c.lineTo(q+3,r+10);c.lineTo(q-3,r+5);c.fillStyle=snow;c.fill()}}
  }
- c.beginPath();c.moveTo(-1,H)
+ c.restore();c.beginPath();c.moveTo(-1,H)
  for(let u=0;u<=W+3;u+=3)c.lineTo(u,groundY(u))
  c.lineTo(W+3,H);c.closePath()
- let top=water?'#4a9fbe':white?snow:['#67a778','#827168','#374a69'][mode]
- c.fillStyle=grad(top,water?'#10365d':P[6],H*.55,H);c.fill();c.save();c.clip()
- if(water){
+ let top=white?snow:['#67a778','#827168','#374a69'][mode]
+ c.fillStyle=grad(top,P[6],H*.55,H);c.fill();c.save();c.clip()
+ if(camera.sea>.001){
+ c.globalAlpha=camera.sea;c.fillStyle=grad('#4a9fbe','#10365d',H*.55,H);c.fillRect(0,0,W,H)
  for(let j=0;j<90;j++){c.fillStyle=j%3?'#baf4ff40':'#fff4c581';c.fillRect((W*2+rnd(j)*W-t*12%W)%W,H*(.65+rnd(j+35)*.35),5+17*rnd(j+2),1)}
- }else{
+ }
+ c.globalAlpha=1-camera.sea
+ if(camera.sea<.999){
  for(let l=0;l<3;l++){
  let gap=(prefs.light?19:11)+l*4,scroll=speed*(1+l*.4),off=scroll%gap
  for(let i=-1;i<W/gap+3;i++){
@@ -721,28 +875,31 @@ const palettes=[['#498fda','#9fe1ff','#fff1ce','#99bcd1','#5d95aa','#35647a','#1
 function draw(){if(!W)return;renderScene()
  if(stage===1&&(danger||escortTime>0||aid.escort)&&!encounter){
  let f=escortTime?1-escortTime/2.8:0,k=Math.min(W/680,H/370)
- for(let i=0;i<2;i++)fighter(ctx,W*(.33+.13*i+f*f),H*(.225+.43*i)+(i?1:-1)*H*.22*f+Math.sin(t*2+i)*3,k*(.61+i*.12),(i?1:-1)*f*.2,t+i,(aid.escort||aid.id===2?'Р':'0')+(i+1),aid.escort||aid.id===2)
+ for(let i=0;i<2;i++)fighter(ctx,W*(.33+.13*i+f*f),H*(.225+.43*i)+(i?1:-1)*H*.22*f+Math.sin(t*2+i)*3,k*(.61+i*.12),(i?1:-1)*f*.2,t+i,(inspected?'П':aid.escort||aid.id===2?'Р':'0')+(i+1),!inspected&&(aid.escort||aid.id===2))
  }
  weatherLayer()}
 function renderScene(){
-let c=ctx,P=palettes[mode],sky=c.createLinearGradient(0,0,0,H*.72),R=H*.81,K=Math.min(W/750,H/390,1.42),X=W*.34,Y=R-41*K*(save.id==4?1.32:1)-K*21*planes[save.id][4]*Math.sin(angle*rad)-Math.min(1,Math.max(0,h)/180)*H*.29,box=(x,y,w,h,f)=>{c.fillStyle=f;c.fillRect(x,y,w,h)},circle=(x,y,r,f)=>{c.fillStyle=f;c.beginPath();c.arc(x,y,r,0,7);c.fill()},poly=(pts,f)=>{c.beginPath();pts.forEach(([x,y])=>c.lineTo(x,y));c.fillStyle=f;c.fill()},rnd=i=>Math.abs(Math.sin(i*84.234)*4177)%1
+let c=ctx,P=palettes[mode],sky=c.createLinearGradient(0,0,0,H*.72),R=H*.81,K=Math.min(W/750,H/390,1.42),X=W*.34,Y=R-41*K*(save.id==4?1.32:1)-K*21*planes[save.id][4]*Math.sin(angle*rad)-(camera?.lift||0)*H*.29,box=(x,y,w,h,f)=>{c.fillStyle=f;c.fillRect(x,y,w,h)},circle=(x,y,r,f)=>{c.fillStyle=f;c.beginPath();c.arc(x,y,r,0,7);c.fill()},poly=(pts,f)=>{c.beginPath();pts.forEach(([x,y])=>c.lineTo(x,y));c.fillStyle=f;c.fill()},rnd=i=>Math.abs(Math.sin(i*84.234)*4177)%1
 sky.addColorStop(0,P[0]);sky.addColorStop(.7,P[1]);sky.addColorStop(1,P[2]);box(0,0,W,H,sky)
 if(mode==2)for(let i=0;i<100;i++)circle(W*rnd(i),H*.55*rnd(i+19),rnd(i+7),'#fff')
 let sx=W*.74,sy=H*.36,sun=H*.084
 let glow=c.createRadialGradient(sx,sy,sun,sx,sy,H*.37);glow.addColorStop(0,'#ffefb776');glow.addColorStop(1,'#ffd19100');box(0,0,W,H,glow);circle(sx,sy,sun,'#fff7cf')
 for(let i=0;i<(prefs.light?6:18);i++){let xx=(rnd(i+1)*(W+300)-t*2+W+300)%(W+300)-150,yy=H*(.16+rnd(2*i+6)*.33);c.save();c.translate(xx,yy);c.scale(.5+rnd(i)*1.1,.2+rnd(i+5)*.24);c.beginPath();for(let j=0;j<8;j++){let rr=8+24*rnd(i*8+j);c.moveTo(j*13+rr,-rr);c.arc(j*13,-rr,rr,0,7)}c.fillStyle=mode==2?'#b8c2ee26':'#fff4da55';c.fill();c.restore()}
-const airport=stage!==1&&!(stage===2&&h>120)
-const kind=path.length?horizonKind(point(stage===2?1:0)):'plain'
-if(airport&&kind!=='ridge')flatHorizon(c,W,H,kind,x*.015,.62)
-if(airport&&kind==='ridge')for(let l=0;l<3;l++){let points=[[-5,H]],off=x*(.008+l*.012)
-for(let u=-4;u<W+6;u+=4){let z=u+off+120*l;points.push([u,H*(.54+l*.065+.066*Math.sin(z*.014)+.028*Math.cos(z*.035)+.012*Math.sin(z*.08)+.013*rnd(Math.floor(z/6)))])}poly([...points,[W+6,H]],P[3+l])}
-if(stage===1||stage===2&&h>120){landscape(c,X,Y,K,P);jet(c,X,Y,K,angle,save.id,gear);return}
-box(0,H*.68,W,H*.12,P[5]);for(let i=0;i<120;i++)box(W*rnd(i),H*(.68+.12*rnd(7+i)),rnd(i+4)*50,1,'#ffffff24')
-for(let i=0;i<(prefs.light?30:90);i++){let u=((i*43-x*.15)% (W+60)+W+60)%(W+60)-30,y=H*(.72+.05*rnd(i));box(u,y,29,H*.09,P[6]);for(let j=0;j<4;j++)box(u+j*6,y+4,3,2,rnd(i+j)>.5?'#ffcd83':'#60758e')}
-for(let q=0;q<2;q++){c.save();c.translate((W*.84-x*.46+q*(W+520))%(W+520),R-6);c.scale(H/450,H/450);box(-280,-41,500,40,'#34425a');box(-290,-46,520,6,'#172439');for(let i=-272;i<205;i+=14)box(i,-35,10,16,i%7?'#ffc18a':'#68869e');box(-11,-104,22,104,'#9394a2');box(0,-104,11,104,'#414964');poly([[-17,-89],[-34,-119],[34,-119],[17,-89]],'#19263f');box(-37,-124,74,6,'#33374f');for(let j=-24;j<25;j+=10)box(j,-115,8,11,'#ffb777');box(-2,-154,3,30,'#384054');circle(0,-155,3,'#ff6149');c.restore()}
+if(ready&&camera)landscape(c,X,Y,K,P)
+else flatHorizon(c,W,H,'plain',0,.66)
+if(!camera||camera.airport>.001){
+ const travel=camera?.runway||0
+ if(field.width!==Math.ceil(W)||field.height!==Math.ceil(H)){field.width=Math.ceil(W);field.height=Math.ceil(H)}
+ c=field.getContext('2d');c.clearRect(0,0,W,H)
+ box(0,H*.68,W,H*.12,P[5]);for(let i=0;i<120;i++)box(W*rnd(i),H*(.68+.12*rnd(7+i)),rnd(i+4)*50,1,'#ffffff24')
+for(let i=0;i<(prefs.light?30:90);i++){let u=((i*43-travel*.12)% (W+60)+W+60)%(W+60)-30,y=H*(.72+.05*rnd(i));box(u,y,29,H*.09,P[6]);for(let j=0;j<4;j++)box(u+j*6,y+4,3,2,rnd(i+j)>.5?'#ffcd83':'#60758e')}
+for(let q=-1;q<=1;q++){c.save();c.translate(W*.84-(travel*.32)%(W+600)+q*(W+600),R-6);c.scale(H/450,H/450);box(-280,-41,500,40,'#34425a');box(-290,-46,520,6,'#172439');for(let i=-272;i<205;i+=14)box(i,-35,10,16,i%7?'#ffc18a':'#68869e');box(-11,-104,22,104,'#9394a2');box(0,-104,11,104,'#414964');poly([[-17,-89],[-34,-119],[34,-119],[17,-89]],'#19263f');box(-37,-124,74,6,'#33374f');for(let j=-24;j<25;j+=10)box(j,-115,8,11,'#ffb777');box(-2,-154,3,30,'#384054');circle(0,-155,3,'#ff6149');c.restore()}
 box(0,R-7,W,H,P[6]);box(0,R,W,H*.105,'#303744');for(let i of [0,.101])box(0,R+i*H,W,2,'#dde4e5')
-for(let i=0;i<W+150;i+=100){let u=i-x*1.7%100;box(u,R+H*.049,47,3,'#d7d9d4');box(u,R-4,5,4,'#ffefb8');box(u+50,R+H*.108,5,4,'#ffd190')}
+for(let i=0;i<W+150;i+=100){let u=i-travel*1.35%100;box(u,R+H*.049,47,3,'#d7d9d4');box(u,R-4,5,4,'#ffefb8');box(u+50,R+H*.108,5,4,'#ffd190')}
 c.save();c.globalAlpha=.48*Math.max(0,1-h/120);c.beginPath();c.ellipse(X,R+3,K*135,5,0,0,7);c.fillStyle='black';c.fill();c.restore()
+
+ c=ctx;c.save();c.globalAlpha=camera?.airport??1;c.drawImage(field,0,0,W,H);c.restore()
+}
 jet(c,X,Y,K,angle,save.id,gear)}
 const icons=['M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0','M2 17h20M6 21h12M6 16a6 6 0 0 1 12 0M12 3v4M3 8l2 2m16-2-2 2','M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z']
 $('hang').innerHTML=icon('M2 21V8L12 3l10 5v13M6 21V11h12v10M6 15h12M6 19h12')+'Ангар'
@@ -753,7 +910,10 @@ $('cash').textContent=money(save.cash)
 $('model').textContent=planes[save.id][0]
 $('times').innerHTML=icon(icons[mode])+skies[mode]+' · '+conditions[weather]
 $('weather').classList.toggle('active',wind)
-for(let id of ['weather','route','hang'])$(id).disabled=run
+$('hang').classList.toggle('live',run)
+$('hang').innerHTML=run?'◉ Эфир':'Ангар'
+$('hang').onclick=run?towerButton:fleet
+for(let id of ['weather','route'])$(id).disabled=run
 document.querySelector('.switches').innerHTML=['Шасси','Закрылки '+flaps+'°','Спойлеры','Тормоз'].map((s,j)=>'<button class="'+([gear,flaps,spoiler,brake][j]?'active':'')+'" onclick="toggle('+j+')">'+icon(['M12 3v10M6 13h12M9 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0','M2 9l12-3 2 5-14 1zM17 12l5 4','M2 17h20M5 17L15 6l4 4-7 7','M19 12a7 7 0 1 1-14 0 7 7 0 1 1 14 0M4 5q-6 7 0 14M20 5q6 7 0 14M12 9v4m0 2v.1'][j])+s+'</button>').join('')
 $('go').innerHTML=run?(ground?'Тяга 0% и тормоз':'Выровнять'):'Начать рейс'
 hud();draw()}
@@ -788,7 +948,7 @@ function hud(){
  let ahead=path[maxIdx]
  $('ahead').textContent=stage===2||ground?'ВПП '+b[0]+' · '+bElev()+' м':!run?'Максимум маршрута '+peak+' м · эшелон '+Math.round(cruise)+' м':'Впереди до '+ahead.z+' м · '+Math.round((maxIdx-cur)*routeLength/(path.length-1))+' км'
  $('timeleft').textContent=clock(Math.ceil(seconds-elapsed))
- $('phase').textContent=(!run&&!done?Math.round(routeLength)+' км':['Разбег',aid.escort?'Эскорт · Сокол':progress<.18?'Набор высоты':progress>.72?'Снижение':'В пути','Посадка','Пробег'][stage])
+ $('phase').textContent=(!run&&!done?Math.round(routeLength)+' км':['Разбег',inspected?'Проверка · '+b[0]:aid.escort?'Эскорт · Сокол':progress<.18?'Набор высоты':progress>.72?'Снижение':'В пути','Посадка','Пробег'][stage])
  document.querySelector('.stats').innerHTML=['Скорость','Высота','До земли','Верт. ск.',stage===1?'До цели':stage===2&&h>120?'До захода':'Полоса'].map((n,j)=>'<div><small>'+n+'</small><strong style="color:'+['#68e5c4','#85caff',stage===1&&alt<ahead.z?'#ff7979':'#fff','#ffb46e','#fff'][j]+'">'+[Math.round(v),Math.round(alt),Math.round(h),Math.abs(vs)<10?vs.toFixed(1):Math.round(vs),Math.max(0,Math.round(stage===1?(1-progress)*routeLength:stage===2&&h>120?h-120:strip()-x))][j]+' <i>'+['kt','м','м','м/с',stage===1?'км':'м'][j]+'</i></strong></div>').join('')
  if(!run)hint='Рейс '+money(pay())+' · Выбери время в пути. Взлёт и посадка идут отдельно.'
  else if(stage===0)hint=brake||spoiler?'Отключи тормоз и спойлеры.':power<85?'Для разбега поставь тягу 100%.':v<135?'Разгон до 135 kt · тангаж 0°.':'Подними нос до +8° для взлёта!'
@@ -801,17 +961,18 @@ function hud(){
  $('hint').textContent=run&&!prefs.tips?($('phase').textContent+' · '+a[0]+' → '+b[0]):hint
  mapDraw();profile()
 }
-function reset(){aid={id:-1};encounter=null;topAlt=landSpeed=escaped=escortTime=0;danger=flightOffset=clockOffset=0;acknowledged=false;pitchRate=spool=0;run=ground=paused=done=brake=spoiler=false;stage=0;prevRegion=-1;progress=elapsed=cur=0;seconds=+$('duration').value;scale=cruise/seconds/1.44;alt=ready?path[0].z:0;gear=true;flaps=15;v=h=angle=vs=x=t=0;$('pitch').value=0;$('power').value=0;ui()}
+function reset(){restartView();inspected=dodged=false;roughTime=0;patrolAt=2;aid={id:-1};encounter=null;topAlt=landSpeed=escaped=escortTime=0;danger=flightOffset=clockOffset=0;acknowledged=false;pitchRate=spool=0;run=ground=paused=done=brake=spoiler=false;stage=0;prevRegion=-1;progress=elapsed=cur=0;seconds=+$('duration').value;scale=cruise/seconds/1.44;alt=ready?path[0].z:0;gear=true;flaps=15;v=h=angle=vs=x=t=0;$('pitch').value=0;$('power').value=0;ui()}
 
 function toggle(j){if(j==0&&stage!==0&&!ground)gear=!gear;if(j==1)flaps=([0,5,15,30,40][([0,5,15,30,40].indexOf(flaps)+1)%5]);if(j==2)spoiler=!spoiler;if(j==3)brake=!brake;ui()}
 function trimPitch(d){$('pitch').value=+$('pitch').value+Math.sign(d)*prefs.precision;hud()}
-function start(){if(!approved){prepare();return}if(err){location.reload();return}if(run){pauseGame();return}if(ready){run=true;ui()}}
+function start(){if(!approved){prepare();return}if(err){location.reload();return}if(run){pauseGame();return}if(ready){patrolAt=Math.random()<.42?.2+.44*Math.random():2;run=true;ui()}}
 
 function pauseGame(){if(!run){optionsMenu();return}show('<h2>Пауза</h2><button class=primary onclick="dlg.close()">Продолжить</button><button onclick="optionsMenu()">Настройки</button><button onclick="prepare()">Заново</button>')}
-function help(){show('<h2>Пилотирование</h2><p>До старта выбери маршрут, длительность, погоду и время суток. Таймер идёт от отрыва до захода. Дождь и снег ухудшают торможение, ветер влияет на вертикальную скорость. Время ускорено. Ползунок задаёт угол. Верхнее число показывает реальный тангаж, а строка ниже — заданный. У тяжёлых моделей больше инерция. Двигатели набирают тягу постепенно.</p><p>1. Тяга 100%, тормоз выключен. На 135 kt подними тангаж до +8°. После взлёта поставь тягу 70%.</p><p>2. Следи за запасом до земли. Оранжевый пунктир — ориентир, белая точка — ты. Держи 0° для горизонтального полёта. Перед горами набирай высоту заранее. Нажми на мини-карту, чтобы добавить точки маршрута по порядку. Для вылетов из России красным отмечена игровая зона ПВО Украины. Перехватчики поравняются с тобой и выйдут на связь. Во время переговоров игра остановится. После изменения маршрута у тебя 10 игровых секунд на выход из зоны. Отказ завершает рейс. Можно один раз за перехват вызвать пару «Сокол». Ответ выбирается случайно. В тренировке доступны все шесть вариантов.</p><p>3. За последнюю четверть пути снижайся, ориентируясь на подсказки. Выпусти шасси, закрылки 30°, тяга 35%. Над аэропортом снижайся до 120 м над полосой. С этой высоты начинается отсчёт полосы. Тебе доступно 2550 м полосы в ручном режиме и 3800 м с помощью.</p><p>4. На 14 м задай +2,5° заранее. Нос меняет угол плавно. Помощь автоматически выпускает шасси и закрылки, ставит тягу 35%, смягчает снижение и тормозит после касания. Нос выравнивай сам. Без помощи допуск 110–175 kt, от 0° до 10°, снижение до 6 м/с. За касание до 2.5 м/с получишь +30%. Сразу убери тягу, включи тормоза и спойлеры.</p><em>Игровая модель. Высоты в метрах над морем. NOAA ETOPO 2022, сетка 2 угловые минуты, округление. Названия районов и границы по Natural Earth, аэропорты OurAirports. Между точками — дуги большого круга. События ПВО вымышлены. Для навигации непригодно.</em><button class=primary onclick="dlg.close()">Понятно</button>')}
+function help(){show('<h2>Пилотирование</h2><p>«Эфир» открывает шесть вопросов диспетчеру. Во время рейса местный патруль может предложить проверку. За посадку для проверки получишь 110% тарифа. За плавное управление — ещё $750, если скорость изменения тангажа превышала 2,35°/с не дольше 5% времени в пути (минимум 1,5 с).</p><p>До старта выбери маршрут, длительность, погоду и время суток. Таймер идёт от отрыва до захода. Дождь и снег ухудшают торможение, ветер влияет на вертикальную скорость. Время ускорено. Ползунок задаёт угол. Верхнее число показывает реальный тангаж, а строка ниже — заданный. У тяжёлых моделей больше инерция. Двигатели набирают тягу постепенно.</p><p>1. Тяга 100%, тормоз выключен. На 135 kt подними тангаж до +8°. После взлёта поставь тягу 70%.</p><p>2. Следи за запасом до земли. Оранжевый пунктир — ориентир, белая точка — ты. Держи 0° для горизонтального полёта. Перед горами набирай высоту заранее. Нажми на мини-карту, чтобы добавить точки маршрута по порядку. Для вылетов из России красным отмечена игровая зона ПВО Украины. Перехватчики поравняются с тобой и выйдут на связь. Во время переговоров игра остановится. После изменения маршрута у тебя 10 игровых секунд на выход из зоны. При отказе или по истечении времени начнутся три волны ракет. Нажимай на зелёную дорожку. Можно один раз за перехват вызвать пару «Сокол». Ответ выбирается случайно. В тренировке доступны все шесть вариантов.</p><p>3. За последнюю четверть пути снижайся, ориентируясь на подсказки. Выпусти шасси, закрылки 30°, тяга 35%. Над аэропортом снижайся до 120 м над полосой. С этой высоты начинается отсчёт полосы. Тебе доступно 2550 м полосы в ручном режиме и 3800 м с помощью.</p><p>4. На 14 м задай +2,5° заранее. Нос меняет угол плавно. Помощь автоматически выпускает шасси и закрылки, ставит тягу 35%, смягчает снижение и тормозит после касания. Нос выравнивай сам. Без помощи допуск 110–175 kt, от 0° до 10°, снижение до 6 м/с. За касание до 2.5 м/с получишь +30%. Сразу убери тягу, включи тормоза и спойлеры.</p><em>Игровая модель. Высоты в метрах над морем. NOAA ETOPO 2022, сетка 2 угловые минуты, округление. Названия районов и границы по Natural Earth, аэропорты OurAirports. Между точками — дуги большого круга. События ПВО вымышлены. Для навигации непригодно.</em><button class=primary onclick="dlg.close()">Понятно</button>')}
 
-function finish(reason){done=true;run=false;let reward=Math.round(pay()*(impact<=2.5?1.3:impact<=4?1.15:1));if(originalAirport)reward=Math.round(baseFare*(aid.id===3?.6:.8)*(impact<=2.5?1.3:impact<=4?1.15:1))
-if(!reason){save.cash+=reward;save.n++;$('cash').textContent=money(save.cash)}
+function smoothBonus(){return roughTime<=Math.max(1.5,elapsed*.05)?750:0}
+function finish(reason){done=true;run=false;let reward=Math.round(pay()*(impact<=2.5?1.3:impact<=4?1.15:1));if(originalAirport)reward=Math.round(baseFare*(inspected?1.1:aid.id===3?.6:.8)*(impact<=2.5?1.3:impact<=4?1.15:1))
+if(!reason){reward+=smoothBonus();save.cash+=reward;save.n++;$('cash').textContent=money(save.cash)}
 recordFlight(reason,reward)
 show('<small>'+a[0]+' → '+b[0]+' · '+Math.round(routeLength)+' км</small><h2>'+(reason?'Рейс не завершён':impact<=2.5?'Мягкая посадка!':'Посадка успешна!')+'</h2>'+(reason?'<p>'+reason+'</p>':'<strong class=gold>+ '+money(reward)+'</strong><p>Касание −'+impact.toFixed(1)+' м/с · запас '+Math.round(strip()-x)+' м<br>Баланс '+money(save.cash)+'</p>'+debrief())+'<button class=primary onclick="prepare()">'+(reason?'Попробовать снова':'Повторить рейс')+'</button><button onclick="prepare();routes()">Новый маршрут</button>')}
 dlg.oncancel=e=>{if(encounter&&!editing){e.preventDefault();if(encounter.demo)endDemo();return}if(editing){e.preventDefault();closeChart(false);return}if(preparing||done){e.preventDefault();if(done)prepare();else if(!$('brief'))brief()}}
@@ -854,6 +1015,7 @@ function strip(){return stage>=2&&prefs.assist?3800:2550}
 function landingPitch(){return h>270?-6:h>115?-4:h>35?-1.5:h>14?0:2.5}
 
 function step(dt){
+ moveView(dt)
  topAlt=Math.max(topAlt,alt);escortTime=Math.max(0,escortTime-dt);t+=dt;let power=+$('power').value
  controls(dt,power);power=spool
  if(stage!==1&&!(stage===2&&h>120)){x+=v*.5144*dt;if(x>=strip())return finish(stage===0?'Не хватило полосы. На 135 kt подними нос до +8°.':'Полоса закончилась. Снижайся раньше и тормози сразу после касания.')}
@@ -876,6 +1038,7 @@ function step(dt){
  for(let j=prior+1;j<cur;j++)if(alt<=path[j].z){cur=j;progress=j/(path.length-1);break}
  h=alt-terrainAt(progress)
  if(h<=0)return finish('Столкновение с рельефом. '+place(point(progress))+' · '+point(progress).z+' м. Начни набор высоты раньше.')
+ if(elapsed<seconds)patrol()
  if(elapsed>=seconds){stage=2;x=0;if(prefs.assist){gear=true;flaps=30;spoiler=false;$('power').value=35}ui()}return
  }
  if(stage===2){
@@ -892,7 +1055,7 @@ function step(dt){
 }
 
 let last=0
-function frame(now){let delta=(now-last)/1000,dt=Math.min(.12,delta);last=now;if(encounter)animateRadio(Math.min(delta,1));if(run&&!dlg.open&&!expanded){while(dt>0&&run&&!dlg.open){step(Math.min(dt,.016));dt-=.016}if(now-lastUI>(prefs.light?140:65)||!run){hud();lastUI=now}draw()}requestAnimationFrame(frame)}
+function frame(now){let delta=(now-last)/1000,dt=Math.min(.12,delta);last=now;if(encounter)animateRadio(Math.min(delta,.12));if(run&&!dlg.open&&!expanded){while(dt>0&&run&&!dlg.open){step(Math.min(dt,.016));dt-=.016}if(now-lastUI>(prefs.light?140:65)||!run){hud();lastUI=now}draw()}requestAnimationFrame(frame)}
 document.onvisibilitychange=()=>{if(document.hidden&&run&&!dlg.open)pauseGame()}
 $('pitch').oninput=$('power').oninput=hud
 $('boot').remove();resize();reset();window.onresize=resize;prepare();requestAnimationFrame(frame)
