@@ -79,6 +79,17 @@ dialog:has(#comms){width:min(590px,96vw);padding:16px;background:linear-gradient
 .tx,.tuned,#modal button.tuned{background:#103733;color:#8efbdd;border:1px solid #399e89;border-radius:15px}
 .tx{padding:14px;margin-top:12px}.tx p{color:#ebfffc;margin-bottom:0}
 #hang.live{color:#73efcf;background:#113837;font-size:13px;padding:8px}
+#brief #transfers{background:#122c39;color:#73e8ce;border-color:#27585e;display:block;padding:11px;width:100%;margin:9px 0}
+.journey{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:8px;font-size:14px;color:#aabed2}
+.journey b{font-family:monospace;font-size:15px}.journey .passed{color:#69e0bd}.journey .here{color:white}.journey .there{color:#ffb569}
+#stops .stop,#stops .bridge{display:flex;align-items:center;gap:6px}
+#stops .stop button{margin:0;padding:10px;text-align:left;justify-content:flex-start;gap:12px;min-width:0;white-space:normal;overflow-wrap:anywhere}
+#stops .stop button b{font:700 18px monospace;color:#ffb369;min-width:50px}
+#stops .stop button em{margin:0 0 3px;color:#9daec4}
+#stops .stop button+button{flex:0 0 42px;color:#ffa396;justify-content:center}
+#stops .bridge{border-left:2px dashed #495e77;margin-left:19px;padding:6px 12px;color:#adc2d8;font-size:13px;justify-content:space-between}
+#stops .bridge button{width:auto;margin:0;padding:7px 12px;color:#78e3ca;font-size:14px}
+#stops .tx{font-size:14px;padding:10px}.tx em{display:block;margin-top:7px}
 </style>
 <div id=boot><b class=gold>✈ SKYLINE</b><h1 id=bootTitle>Запуск симулятора</h1><p id=bootMsg>Для запуска включи JavaScript и открой игру через HTTP-сервер.</p></div><main><header><svg id=mark viewBox="0 0 40 40"><path fill="#ffae62" stroke="none" d="M1 22L39 3 26 36 18 24 31 11 14 22 9 31 8 24Z"/></svg><b>SKYLINE</b><button id=route onclick="routes()"></button><div class=end id=cash></div><button onclick="fleet()" id=hang></button></header>
 <div id=scene><button hidden id=notice onclick="editCourse()"></button><canvas id=view></canvas><div class=top><div class=group id=times></div><button id=weather aria-label="Ветер" onclick="changeWind()"></button><button class=end aria-label="Настройки" onclick="optionsMenu()"><svg viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg></button><button aria-label="Как летать" onclick="help()">?</button><button onclick="run?pauseGame():prepare()" aria-label="Заново">↻</button><button id=pause onclick="pauseGame()" aria-label="Пауза"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button></div><div class=bottom><span class=tag id=model></span><span class="tag end" id=phase></span></div></div>
@@ -118,7 +129,7 @@ function applyOptions(){
 function persist(){try{localStorage.skyline3=JSON.stringify(save)}catch{}}
 const names={SVO:'Москва Шереметьево',DME:'Москва Домодедово',VKO:'Москва Внуково',ZIA:'Жуковский',AER:'Сочи',LED:'Санкт-Петербург Пулково',KZN:'Казань',OVB:'Новосибирск',SVX:'Екатеринбург',KGD:'Калининград',UFA:'Уфа',KJA:'Красноярск',VVO:'Владивосток',MRV:'Минеральные Воды',KRR:'Краснодар',DXB:'Дубай',JFK:'Нью-Йорк',LHR:'Лондон',CDG:'Париж',HND:'Токио',IST:'Стамбул',LAX:'Лос-Анджелес',AYT:'Анталья',BKK:'Бангкок',MLE:'Мале',PEK:'Пекин',FCO:'Рим',BCN:'Барселона',MSQ:'Минск',EVN:'Ереван',TBS:'Тбилиси',ALA:'Алматы',NQZ:'Астана'}
 let search=[],error=false
-fetch('ports.json').then(r=>r.json()).then(data=>{db=data;search=db.map(p=>norm(p.slice(0,5).join(' ')+' '+(names[p[0]]||'')));if($('query'))results();if(!run)plan()}).catch(()=>{error=true;err='Не удалось открыть базу аэропортов.';hud();updateBrief()})
+fetch('ports.json').then(r=>r.json()).then(data=>{db=data;resumeTrip();search=db.map(p=>norm(p.slice(0,5).join(' ')+' '+(names[p[0]]||'')));if($('query'))results();if(!run)plan()}).catch(()=>{error=true;err='Не удалось открыть базу аэропортов.';hud();updateBrief()})
 function norm(s){return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()}
 const rad=Math.PI/180,dist=(p,q)=>Math.round(12742*Math.asin(Math.min(1,Math.hypot(Math.sin((p[5]-q[5])*rad/2),Math.sqrt(Math.cos(p[5]*rad)*Math.cos(q[5]*rad))*Math.sin((p[6]-q[6])*rad/2))))),pay=(p=a,q=b)=>Math.round((4000+Math.sqrt(dist(p,q))*130)*planes[save.id][2]*bonus[weather])
 const skies=['День','Закат','Ночь'],conditions=['Ясно','Ветер','Дождь','Снег'],bonus=[1,1.25,1.35,1.45]
@@ -213,7 +224,7 @@ function supportAnimation(c,tm,e){
  }
 }
 function recordFlight(reason,reward){
- const row={from:a[0],to:b[0],model:save.id,km:Math.round(routeLength*(stage===0?0:progress)),result:reason?'Не завершён':impact<=2.5?'Мягкая посадка':'Посадка',earned:reason?0:reward,impact:reason?null:impact.toFixed(1),event:aid.id,stamp:Date.now()}
+ const row={leg:legResult?(legResult.index+1)+'/'+(legResult.ports.length-1):'',from:a[0],to:b[0],model:save.id,km:Math.round(routeLength*(stage===0?0:progress)),result:reason?'Не завершён':impact<=2.5?'Мягкая посадка':'Посадка',earned:reason?0:reward,impact:reason?null:impact.toFixed(1),event:aid.id,stamp:Date.now()}
  save.history=[row,...(save.history||[])].slice(0,12)
  if(!reason&&(save.best==null||impact<save.best))save.best=impact
  persist()
@@ -222,7 +233,7 @@ function journal(){
  const entries=save.history||[]
  const safe=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;')
  show('<div class=row><h2>Бортовой журнал</h2></div><div class=logbook><div>Завершено рейсов <span>'+save.n+'</span></div><div>Лучшее касание <span>'+(save.best==null?'—':save.best.toFixed(1)+' м/с')+'</span></div></div><p>Последние 12 рейсов · хранится на этом устройстве</p><div id=records>'+
- (entries.map(row=>'<div class=logbook><div>'+safe(row.from)+' → '+safe(row.to)+'<span>'+(row.earned?'+'+money(+row.earned):'—')+'</span></div><em>'+safe(planes[row.model]?.[0])+' · '+(+row.km)+' км · '+new Date(row.stamp).toLocaleDateString('ru')+'</em><em>'+safe(row.result)+(row.impact?' · '+safe(row.impact)+' м/с':'')+'</em>'+(row.event>=0?'<em class=gold>Сокол · '+episodes[row.event][0]+'</em>':'')+'</div>').join('')||'<p>Здесь появится твой первый рейс. Тренировки в журнал не попадают.</p>')+'</div><button class=primary onclick="brief()">К подготовке рейса</button>')
+ (entries.map(row=>'<div class=logbook><div>'+(row.leg?'['+safe(row.leg)+'] ':'')+safe(row.from)+' → '+safe(row.to)+'<span>'+(row.earned?'+'+money(+row.earned):'—')+'</span></div><em>'+safe(planes[row.model]?.[0])+' · '+(+row.km)+' км · '+new Date(row.stamp).toLocaleDateString('ru')+'</em><em>'+safe(row.result)+(row.impact?' · '+safe(row.impact)+' м/с':'')+'</em>'+(row.event>=0?'<em class=gold>Сокол · '+episodes[row.event][0]+'</em>':'')+'</div>').join('')||'<p>Здесь появится твой первый рейс. Тренировки в журнал не попадают.</p>')+'</div><button class=primary onclick="brief()">К подготовке рейса</button>')
 }
 
 let patrolAt=2, inspected=false, dodged=false, roughTime=0
@@ -353,6 +364,7 @@ function moveView(dt){
  if(stage===1&&Math.abs(pitchRate)>2.35)roughTime+=dt
 }
 function prepare(){
+ legResult=null;
  if(originalAirport){b=originalAirport;via=originalVia;originalAirport=null;path=course();refreshPath();flightOffset=0}
  encounter=null;
  if(flightOffset){via=[];path=course();refreshPath()}
@@ -363,6 +375,7 @@ function brief(){
  show('<div id=brief><div class=row><h2>Перед вылетом</h2><span class="end gold">'+money(save.cash)+'</span></div>'+
  '<button class=leg onclick="routes()"><div>'+a[0]+' → '+b[0]+'<em>'+dist(a,b)+' км напрямую · Аэропорты</em></div>'+icon('M9 5l7 7-7 7')+'</button>'+
  '<button class=aircraft onclick="fleet()"><canvas id=mini width=300 height=110></canvas>'+planes[save.id][0]+'<span class=end>Ангар</span></button>'+
+ transferButton()+
  '<button id=chartBtn onclick="editCourse()">Маршрут на карте</button>'+
  '<label id=assistRow><input type=checkbox '+(prefs.assist?'checked':'')+' onchange="prefs.assist=this.checked;remember()">Помощь при посадке</label>'+
  '<small>Время в полёте</small>'+grid('length',Array.from($('duration').options,o=>o.text))+
@@ -379,12 +392,12 @@ function updateBrief(){
  for(let el of dlg.querySelectorAll('[data-group]'))el.setAttribute('aria-pressed',String(choice[el.dataset.group]===+el.dataset.value))
  let wx=choice.wx??0;weather=wx;wind=wx!==0;mode=choice.daylight??prefs.mode
  let n=Object.keys(choice).length
- $('dodgeBtn').disabled=$('rehearse').disabled=!ready;$('chartBtn').disabled=!ready
+ $('transfers').disabled=!db.length;$('dodgeBtn').disabled=$('rehearse').disabled=!ready;$('chartBtn').disabled=!ready
  $('chartBtn').textContent=!ready?'Загрузка карты…':(path.some(o=>o.red)?'⚠ Зона ПВО · ':'')+'Маршрут на карте · '+Math.round(routeLength)+' км'
  $('chartBtn').style.color=ready&&path.some(o=>o.red)?'#ffb294':'#9ad9fc'
  $('forecast').textContent=err||(!ready?'Загружаю карту…':n<3?'Выбери все три параметра · '+n+'/3':money(pay())+' за рейс'+(wx?' · за погоду +'+Math.round((bonus[wx]-1)*100)+'%':'')+' · до +30% за посадку')
  $('launch').disabled=!err&&(!ready||n<3)
- $('launch').textContent=err?'Обновить игру':'Начать рейс'
+ $('launch').textContent=err?'Обновить игру':trip?'Начать этап '+(trip.index+1)+' из '+(trip.ports.length-1):'Начать рейс'
  draw()
 }
 function depart(){
@@ -410,11 +423,102 @@ function weatherLayer(){
 }
 
 function show(html){dlg.innerHTML=html;dlg.scrollTop=0;if(!dlg.open)dlg.showModal()}
+let trip=null, itinerary=[], selectedStop=-1, adding=false, legResult=null
+const airportKey=p=>JSON.stringify([p[1],p[5],p[6]])
+const airportLabel=p=>(names[p[0]]||p[2]||p[1]).replaceAll('&','&amp;').replaceAll('<','&lt;')
+function rememberTrip(){
+ save.connections=trip?{ports:trip.ports.map(airportKey),index:trip.index,total:trip.total}:null
+}
+function resumeTrip(){
+ let saved=save.connections
+ if(!saved||!Array.isArray(saved.ports)||saved.ports.length<3||saved.ports.length>5||!Number.isInteger(saved.index)||saved.index<0||saved.index>=saved.ports.length-1||!Number.isSafeInteger(saved.total)||saved.total<0)return
+ let ports=saved.ports.map(key=>db.find(p=>airportKey(p)===key))
+ if(!ports.every(Boolean))return
+ trip={...saved,ports}
+ a=ports[trip.index];b=ports[trip.index+1]
+ if($('brief'))brief()
+}
+function ribbon(ports,idx){
+ return '<div class=journey>'+ports.map((p,i)=>(i?'<span>›</span>':'')+'<b class="'+(i<idx?'passed':i===idx?'here':i===idx+1?'there':'')+'">'+(i<idx?'✓ ':'')+p[0]+'</b>').join('')+'</div>'
+}
+function transferButton(){
+ return '<button id=transfers onclick="connections()">'+(trip?'<span>Этап '+(trip.index+1)+' из '+(trip.ports.length-1)+' · '+money(trip.total)+' заработано</span>'+ribbon(trip.ports,trip.index):'＋ С пересадками')+'</button>'
+}
+function connections(){
+ if(!db.length||run)return
+ itinerary=trip?trip.ports.slice():[a,b]
+ stopsMenu()
+}
+function stopsMenu(){
+ let km=0,rows='',ok=true
+ itinerary.forEach((p,i)=>{
+ if(i){
+ const length=dist(itinerary[i-1],p)
+ km+=length;if(length<1)ok=false
+ rows+='<div class=bridge><span>'+length+' км</span>'+(itinerary.length<5?'<button onclick="editStop('+i+',true)">＋ Пересадка</button>':'')+'</div>'
+ }
+ const mid=i>0&&i<itinerary.length-1
+ rows+='<div class=stop><button onclick="editStop('+i+',false)"><b>'+p[0]+'</b><div><em>'+(i===0?'Вылет':mid?'Пересадка '+i:'Прибытие')+'</em>'+airportLabel(p)+'</div></button>'+(mid?'<button aria-label="Убрать пересадку '+i+'" onclick="itinerary.splice('+i+',1);stopsMenu()">×</button>':'')+'</div>'
+ })
+ let same=trip&&trip.ports.map(airportKey).join()===itinerary.map(airportKey).join()
+ show('<div id=stops><small>План перелёта · '+km+' км</small><h2>С пересадками</h2><p>Добавь до трёх остановок между аэропортами. Каждый участок — отдельный взлёт и посадка.</p>'+rows+
+ '<div class=tx>'+(ok?(itinerary.length===2?'Прямой рейс · добавь остановку для бонуса':(itinerary.length-1)+' этапа · +15% к сумме выплат на финише'):'Выбери разные соседние аэропорты')+'</div>'+
+ (trip&&trip.index&&!same?'<p>Новый план начнёт поездку заново. Полученные деньги останутся на балансе.</p>':'')+
+ '<button class=primary '+(!ok?'disabled':'')+' onclick="'+(same?'brief()':'saveStops()')+'">'+(same?'Продолжить поездку':itinerary.length===2?'Лететь напрямую':'Подтвердить маршрут')+'</button>'+
+ (trip?'<button onclick="leaveTrip()">Завершить поездку досрочно</button>':'')+'<button onclick="brief()">Назад</button></div>')
+}
+function leaveTrip(){
+ show('<h2>Закончить поездку?</h2><p>Выплаты останутся на балансе. Бонус за весь маршрут не начислится.</p><button class=primary onclick="connections()">Вернуться к поездке</button><button onclick="itinerary=[a,b];saveStops()">Оставить только текущий рейс</button>')
+}
+function editStop(i,insert){
+ selectedStop=i;adding=insert
+ show('<h2>'+(insert?'Добавить пересадку':'Выбрать аэропорт')+'</h2><input id=query type=search placeholder="Город, аэропорт, IATA или ICAO" oninput="results()"><div class=list id=list></div><button onclick="stopsMenu()">Назад к маршруту</button>')
+ results();$('query').focus()
+}
+function saveStops(){
+ trip=itinerary.length>2?{ports:itinerary.slice(),index:0,total:0}:null
+ rememberTrip();persist()
+ a=itinerary[0];b=itinerary[1];via=[];plan();brief()
+}
+function landLeg(success,reward){
+ legResult=null
+ if(!trip)return reward
+ const {ports,index}=trip
+ const reached=success&&airportKey(b)===airportKey(ports[index+1])
+ let final=reached&&index===ports.length-2
+ let total=trip.total+(reached?reward:0),extra=final?Math.round(total*.15):0
+ legResult={index,ports,final,reached,total:total+extra,extra}
+ if(reached){
+ if(final)trip=null
+ else trip={ports,index:index+1,total}
+ rememberTrip()
+ }
+ return reward+extra
+}
+function receipt(){
+ const r=legResult
+ if(!r)return ''
+ let {ports,index,final,reached,total,extra}=r
+ return '<div class=tx><small>'+(final?'Маршрут завершён':reached?'Пересадка · '+b[0]:'Этап '+(index+1)+' не пройден')+'</small>'+ribbon(ports,final?ports.length:reached?index+1:index)+
+ (final?'Бонус 15% · +'+money(extra):reached?'Далее · '+ports[index+1][0]+' → '+ports[index+2][0]:'Повтори только этот этап. Пройденные этапы уже засчитаны.')+'<em>За маршрут · '+money(total)+'</em></div>'
+}
+function advance(){
+ const r=legResult
+ legResult=null
+ if(r?.reached){
+ originalAirport=null;via=[];flightOffset=clockOffset=0
+ if(trip){a=trip.ports[trip.index];b=trip.ports[trip.index+1]}
+ else{a=r.ports[0];b=r.ports.at(-1);if(airportKey(a)===airportKey(b))a=r.ports.at(-2)}
+ plan()
+ }
+ prepare()
+}
+
 let pair,side,found
-function routes(){pair=[a,b];side=1;picker()}
+function routes(){if(trip){connections();return}selectedStop=-1;pair=[a,b];side=1;picker()}
 function picker(){show('<h2>Маршрут</h2><div class=row>'+pair.map((p,j)=>'<button class="'+(j==side?'active':'')+'" onclick="side='+j+';picker()">'+(j?'Куда':'Откуда')+' · '+p[0]+'</button>').join('')+'</div><input type=search id=query placeholder="Город, аэропорт, IATA или ICAO" oninput="results()"><div class=list id=list></div><p>'+dist(...pair)+' км · До '+money(Math.round(pay(...pair)*1.3))+' за рейс</p><button class=primary onclick="confirmRoute()">Выбрать маршрут</button><button onclick="backToPlan()">Назад</button><em>OurAirports · 48 065 аэродромов · Поиск по миру на английском или по коду</em>');results()}
-function results(){let s=norm($('query').value),en=s.replace(/[а-яё]/g,l=>('a b v g d e zh z i y k l m n o p r s t u f kh ts ch sh shch  y  e yu ya'.split(' ')[l.charCodeAt(0)-1072]||''));found=db.filter((p,j)=>p[1]!=pair[1-side][1]&&(s?search[j].includes(s)||en&&search[j].includes(en):names[p[0]])).sort((p,q)=>Number(q.slice(0,2).includes(s.toUpperCase()))-Number(p.slice(0,2).includes(s.toUpperCase()))).slice(0,100);$('list').innerHTML=found.map((p,j)=>'<button onclick="pick('+j+')"><span>'+p[0]+'</span><div>'+(names[p[0]]||p[2]||p[1]).replaceAll('<','&lt;')+' · '+p[4]+'<em>'+p[3].replaceAll('<','&lt;')+'</em></div></button>').join('')||(error?'Не удалось загрузить базу. Обнови страницу.':db.length?'Нет совпадений':'Загрузка…');$('list').scrollTop=0}
-function pick(j){pair[side]=found[j];side=1-side;picker()}
+function results(){let s=norm($('query').value),en=s.replace(/[а-яё]/g,l=>('a b v g d e zh z i y k l m n o p r s t u f kh ts ch sh shch  y  e yu ya'.split(' ')[l.charCodeAt(0)-1072]||''));found=db.filter((p,j)=>(selectedStop<0?p[1]!=pair[1-side][1]:[itinerary[selectedStop-1],itinerary[selectedStop+(adding?0:1)]].every(neighbor=>!neighbor||dist(neighbor,p)>0))&&(s?search[j].includes(s)||en&&search[j].includes(en):names[p[0]])).sort((p,q)=>Number(q.slice(0,2).includes(s.toUpperCase()))-Number(p.slice(0,2).includes(s.toUpperCase()))).slice(0,100);$('list').innerHTML=found.map((p,j)=>'<button onclick="pick('+j+')"><span>'+p[0]+'</span><div>'+(names[p[0]]||p[2]||p[1]).replaceAll('<','&lt;')+' · '+p[4]+'<em>'+p[3].replaceAll('<','&lt;')+'</em></div></button>').join('')||(error?'Не удалось загрузить базу. Обнови страницу.':db.length?'Нет совпадений':'Загрузка…');$('list').scrollTop=0}
+function pick(j){if(selectedStop>=0){itinerary.splice(selectedStop,adding?0:1,found[j]);selectedStop=-1;stopsMenu();return}pair[side]=found[j];side=1-side;picker()}
 function confirmRoute(){via=[];[a,b]=pair;plan();backToPlan()}
 function fleet(){show('<h2>Ангар · '+money(save.cash)+'</h2><p>Завершено рейсов — '+save.n+'</p><div class=fleet>'+planes.map(([name,c,m],j)=>'<button '+(save.own.includes(j)||c<=save.cash?'':'disabled style="opacity:.58"')+' onclick="buy('+j+')"><canvas width=300 height=140></canvas><div>'+name+'<em>Доход ×'+m+'</em></div><span class=gold>'+(save.id==j?'Выбран':save.own.includes(j)?'Выбрать':money(c))+'</span></button>').join('')+'</div><button onclick="backToPlan()">Назад</button>');dlg.querySelectorAll('canvas').forEach((el,j)=>jet(el.getContext('2d'),145,80,.79,0,j,false))}
 function buy(j){if(!save.own.includes(j)){if(save.cash<planes[j][1])return;save.cash-=planes[j][1];save.own.push(j)}save.id=j;persist();reset();backToPlan()}
@@ -948,7 +1052,7 @@ function hud(){
  let ahead=path[maxIdx]
  $('ahead').textContent=stage===2||ground?'ВПП '+b[0]+' · '+bElev()+' м':!run?'Максимум маршрута '+peak+' м · эшелон '+Math.round(cruise)+' м':'Впереди до '+ahead.z+' м · '+Math.round((maxIdx-cur)*routeLength/(path.length-1))+' км'
  $('timeleft').textContent=clock(Math.ceil(seconds-elapsed))
- $('phase').textContent=(!run&&!done?Math.round(routeLength)+' км':['Разбег',inspected?'Проверка · '+b[0]:aid.escort?'Эскорт · Сокол':progress<.18?'Набор высоты':progress>.72?'Снижение':'В пути','Посадка','Пробег'][stage])
+ $('phase').textContent=(trip&&run?(trip.index+1)+'/'+(trip.ports.length-1)+' · ':'')+(!run&&!done?Math.round(routeLength)+' км':['Разбег',inspected?'Проверка · '+b[0]:aid.escort?'Эскорт · Сокол':progress<.18?'Набор высоты':progress>.72?'Снижение':'В пути','Посадка','Пробег'][stage])
  document.querySelector('.stats').innerHTML=['Скорость','Высота','До земли','Верт. ск.',stage===1?'До цели':stage===2&&h>120?'До захода':'Полоса'].map((n,j)=>'<div><small>'+n+'</small><strong style="color:'+['#68e5c4','#85caff',stage===1&&alt<ahead.z?'#ff7979':'#fff','#ffb46e','#fff'][j]+'">'+[Math.round(v),Math.round(alt),Math.round(h),Math.abs(vs)<10?vs.toFixed(1):Math.round(vs),Math.max(0,Math.round(stage===1?(1-progress)*routeLength:stage===2&&h>120?h-120:strip()-x))][j]+' <i>'+['kt','м','м','м/с',stage===1?'км':'м'][j]+'</i></strong></div>').join('')
  if(!run)hint='Рейс '+money(pay())+' · Выбери время в пути. Взлёт и посадка идут отдельно.'
  else if(stage===0)hint=brake||spoiler?'Отключи тормоз и спойлеры.':power<85?'Для разбега поставь тягу 100%.':v<135?'Разгон до 135 kt · тангаж 0°.':'Подними нос до +8° для взлёта!'
@@ -971,11 +1075,13 @@ function pauseGame(){if(!run){optionsMenu();return}show('<h2>Пауза</h2><but
 function help(){show('<h2>Пилотирование</h2><p>«Эфир» открывает шесть вопросов диспетчеру. Во время рейса местный патруль может предложить проверку. За посадку для проверки получишь 110% тарифа. За плавное управление — ещё $750, если скорость изменения тангажа превышала 2,35°/с не дольше 5% времени в пути (минимум 1,5 с).</p><p>До старта выбери маршрут, длительность, погоду и время суток. Таймер идёт от отрыва до захода. Дождь и снег ухудшают торможение, ветер влияет на вертикальную скорость. Время ускорено. Ползунок задаёт угол. Верхнее число показывает реальный тангаж, а строка ниже — заданный. У тяжёлых моделей больше инерция. Двигатели набирают тягу постепенно.</p><p>1. Тяга 100%, тормоз выключен. На 135 kt подними тангаж до +8°. После взлёта поставь тягу 70%.</p><p>2. Следи за запасом до земли. Оранжевый пунктир — ориентир, белая точка — ты. Держи 0° для горизонтального полёта. Перед горами набирай высоту заранее. Нажми на мини-карту, чтобы добавить точки маршрута по порядку. Для вылетов из России красным отмечена игровая зона ПВО Украины. Перехватчики поравняются с тобой и выйдут на связь. Во время переговоров игра остановится. После изменения маршрута у тебя 10 игровых секунд на выход из зоны. При отказе или по истечении времени начнутся три волны ракет. Нажимай на зелёную дорожку. Можно один раз за перехват вызвать пару «Сокол». Ответ выбирается случайно. В тренировке доступны все шесть вариантов.</p><p>3. За последнюю четверть пути снижайся, ориентируясь на подсказки. Выпусти шасси, закрылки 30°, тяга 35%. Над аэропортом снижайся до 120 м над полосой. С этой высоты начинается отсчёт полосы. Тебе доступно 2550 м полосы в ручном режиме и 3800 м с помощью.</p><p>4. На 14 м задай +2,5° заранее. Нос меняет угол плавно. Помощь автоматически выпускает шасси и закрылки, ставит тягу 35%, смягчает снижение и тормозит после касания. Нос выравнивай сам. Без помощи допуск 110–175 kt, от 0° до 10°, снижение до 6 м/с. За касание до 2.5 м/с получишь +30%. Сразу убери тягу, включи тормоза и спойлеры.</p><em>Игровая модель. Высоты в метрах над морем. NOAA ETOPO 2022, сетка 2 угловые минуты, округление. Названия районов и границы по Natural Earth, аэропорты OurAirports. Между точками — дуги большого круга. События ПВО вымышлены. Для навигации непригодно.</em><button class=primary onclick="dlg.close()">Понятно</button>')}
 
 function smoothBonus(){return roughTime<=Math.max(1.5,elapsed*.05)?750:0}
-function finish(reason){done=true;run=false;let reward=Math.round(pay()*(impact<=2.5?1.3:impact<=4?1.15:1));if(originalAirport)reward=Math.round(baseFare*(inspected?1.1:aid.id===3?.6:.8)*(impact<=2.5?1.3:impact<=4?1.15:1))
-if(!reason){reward+=smoothBonus();save.cash+=reward;save.n++;$('cash').textContent=money(save.cash)}
+function finish(reason){if(done)return;done=true;run=false;let reward=Math.round(pay()*(impact<=2.5?1.3:impact<=4?1.15:1));if(originalAirport)reward=Math.round(baseFare*(inspected?1.1:aid.id===3?.6:.8)*(impact<=2.5?1.3:impact<=4?1.15:1))
+if(!reason)reward+=smoothBonus()
+reward=landLeg(!reason,reward)
+if(!reason){save.cash+=reward;save.n++;$('cash').textContent=money(save.cash)}
 recordFlight(reason,reward)
-show('<small>'+a[0]+' → '+b[0]+' · '+Math.round(routeLength)+' км</small><h2>'+(reason?'Рейс не завершён':impact<=2.5?'Мягкая посадка!':'Посадка успешна!')+'</h2>'+(reason?'<p>'+reason+'</p>':'<strong class=gold>+ '+money(reward)+'</strong><p>Касание −'+impact.toFixed(1)+' м/с · запас '+Math.round(strip()-x)+' м<br>Баланс '+money(save.cash)+'</p>'+debrief())+'<button class=primary onclick="prepare()">'+(reason?'Попробовать снова':'Повторить рейс')+'</button><button onclick="prepare();routes()">Новый маршрут</button>')}
-dlg.oncancel=e=>{if(encounter&&!editing){e.preventDefault();if(encounter.demo)endDemo();return}if(editing){e.preventDefault();closeChart(false);return}if(preparing||done){e.preventDefault();if(done)prepare();else if(!$('brief'))brief()}}
+show('<small>'+a[0]+' → '+b[0]+' · '+Math.round(routeLength)+' км</small><h2>'+(reason?'Рейс не завершён':impact<=2.5?'Мягкая посадка!':'Посадка успешна!')+'</h2>'+(reason?'<p>'+reason+'</p>':'<strong class=gold>+ '+money(reward)+'</strong><p>Касание −'+impact.toFixed(1)+' м/с · запас '+Math.round(strip()-x)+' м<br>Баланс '+money(save.cash)+'</p>'+debrief())+receipt()+'<button class=primary onclick="advance()">'+(legResult?(legResult.final?'К подготовке':legResult.reached?'Следующий рейс → '+trip.ports[trip.index+1][0]:'Повторить этап'):reason?'Попробовать снова':'Повторить рейс')+'</button><button onclick="advance();routes()">'+(trip?'План поездки':'Новый маршрут')+'</button>')}
+dlg.oncancel=e=>{if(encounter&&!editing){e.preventDefault();if(encounter.demo)endDemo();return}if(editing){e.preventDefault();closeChart(false);return}if(preparing||done){e.preventDefault();if(done)advance();else if(!$('brief'))brief()}}
 let pitchRate=0,spool=0
 const inertia=[1,1.08,1.24,1.32,1.58]
 function moveToward(value,goal,limit){return value+clamp(goal-value,-limit,limit)}
